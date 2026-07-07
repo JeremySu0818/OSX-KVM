@@ -23,18 +23,36 @@
 # NOTE: Tweak the "MY_OPTIONS" line in case you are having booting problems!
 ############################################################################
 
-MY_OPTIONS="+ssse3,+sse4.2,+popcnt,+avx,+aes,+xsave,+xsaveopt,check"
+MY_OPTIONS="${MY_OPTIONS:-+ssse3,+sse4.2,+popcnt,+avx,+avx2,+aes,+xsave,+xsaveopt,+fma,+f16c,+bmi1,+bmi2,check}"
 
 # This script works for Big Sur, Catalina, Mojave, and High Sierra. Tested with
 # macOS 10.15.6, macOS 10.14.6, and macOS 10.13.6.
 
-ALLOCATED_RAM="7192" # MiB
-CPU_SOCKETS="1"
-CPU_CORES="2"
-CPU_THREADS="4"
+ALLOCATED_RAM="${ALLOCATED_RAM:-16384}" # MiB
+
+# Tuned for ASUS ExpertBook / Intel i5-1335U / 32 GiB RAM.
+# Use 8 vCPUs (4 cores x 2 threads) by default: this is a power-of-two macOS
+# topology, exposes twice the previous CPU capacity, and leaves headroom for
+# the Linux host on this 12-thread hybrid CPU.
+CPU_SOCKETS="${CPU_SOCKETS:-1}"
+CPU_CORES="${CPU_CORES:-4}"
+CPU_THREADS="${CPU_THREADS:-2}"
+CPU_TOTAL="${CPU_TOTAL:-8}"
 
 REPO_PATH="."
 OVMF_DIR="."
+
+for cpu_value in "$CPU_SOCKETS" "$CPU_CORES" "$CPU_THREADS" "$CPU_TOTAL"; do
+  if ! [[ "$cpu_value" =~ ^[0-9]+$ ]] || (( cpu_value == 0 )); then
+    echo "CPU topology values must be positive integers." >&2
+    exit 1
+  fi
+done
+
+if (( CPU_TOTAL != CPU_SOCKETS * CPU_CORES * CPU_THREADS )); then
+  echo "CPU_TOTAL must equal CPU_SOCKETS * CPU_CORES * CPU_THREADS." >&2
+  exit 1
+fi
 
 # shellcheck disable=SC2054
 args=(
@@ -42,7 +60,7 @@ args=(
   -machine q35
   -device qemu-xhci,id=xhci
   -device usb-kbd,bus=xhci.0 -device usb-tablet,bus=xhci.0
-  -smp "$CPU_THREADS",cores="$CPU_CORES",sockets="$CPU_SOCKETS"
+  -smp "$CPU_TOTAL",cores="$CPU_CORES",sockets="$CPU_SOCKETS",threads="$CPU_THREADS",maxcpus="$CPU_TOTAL"
   -device usb-ehci,id=ehci
   # -device usb-kbd,bus=ehci.0
   # -device usb-mouse,bus=ehci.0
